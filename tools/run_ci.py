@@ -7,10 +7,11 @@ works the same from a terminal:
     python tools/run_ci.py --sites=v5,iq --markers="undo_redo or clean_up"
     python tools/run_ci.py --sites=v5 --test-url=https://codev5-staging.vex.com/
     python tools/run_ci.py --browser=msedge
+    python tools/run_ci.py --cases=CM-05,CM-43a             # only these test cases
 
 Every option falls back to an environment variable of the same name as the
-Jenkins build parameter (SITES, TEST_URL, BROWSER, MARKERS), so Jenkins
-never has to quote a marker expression for both sh and bat.
+Jenkins build parameter (SITES, TEST_URL, BROWSER, MARKERS,
+CASES, SKIP_CASES), so Jenkins never has to quote a marker expression for both sh and bat.
 
 Sites run one after another, not in parallel: these are heavy apps behind
 Cloudflare, and parallel headed runs on one machine caused page-load
@@ -53,7 +54,8 @@ def _prefix_junit_names(xml_path: Path, key: str):
     tree.write(xml_path, encoding="utf-8", xml_declaration=True)
 
 
-def run_site(key: str, url: str, override: bool, browser: str, markers: str, reports: Path) -> int:
+def run_site(key: str, url: str, override: bool, browser: str, markers: str, reports: Path,
+             choices: dict) -> int:
     cmd = [
         sys.executable, "-m", "pytest",
         f"--base-url={url}",
@@ -69,11 +71,13 @@ def run_site(key: str, url: str, override: bool, browser: str, markers: str, rep
         cmd.append(f"--site={key}")
     if markers:
         cmd += ["-m", markers]
+    cmd += [f"--{name}={value}" for name, value in choices.items() if value]
 
     env = {**os.environ}
     env.setdefault("VEX_SLOWMO", "1")  # no human watching -- don't slow down
 
-    print(f"\n=== {key}: {url}  ({browser}{', -m ' + repr(markers) if markers else ''})", flush=True)
+    print(f"\n=== {key}: {url}  ({browser}{', -m ' + repr(markers) if markers else ''}"
+          + "".join(f", {n}={v}" for n, v in choices.items() if v) + ")", flush=True)
     log_path = reports / f"{key}.log"
     with open(log_path, "w", encoding="utf-8") as log:
         proc = subprocess.Popen(cmd, cwd=ROOT, env=env, stdout=subprocess.PIPE,
@@ -113,6 +117,8 @@ def main() -> int:
                     help="chromium or msedge (env BROWSER)")
     ap.add_argument("--markers", default=os.environ.get("MARKERS", ""),
                     help="pytest -m expression, e.g. 'save or save_as'; empty = everything (env MARKERS)")
+    ap.add_argument("--cases", default=os.environ.get("CASES", ""), help="only these case IDs (env CASES)")
+    ap.add_argument("--skip-cases", default=os.environ.get("SKIP_CASES", ""), help="not these case IDs (env SKIP_CASES)")
     ap.add_argument("--reports", default=str(ROOT / "reports"))
     args = ap.parse_args()
 
@@ -135,10 +141,11 @@ def main() -> int:
         old.unlink()  # a stale report from an earlier build must not look like this build's result
 
     host_for = {cfg.key: host for host, cfg in SITES.items()}
+    choices = {"cases": args.cases.strip(), "skip-cases": args.skip_cases.strip()}
     results = {}
     for key in keys:
         url = test_url or f"https://{host_for[key]}/"
-        results[key] = run_site(key, url, bool(test_url), args.browser, args.markers.strip(), reports)
+        results[key] = run_site(key, url, bool(test_url), args.browser, args.markers.strip(), reports, choices)
 
     print("\n=== Summary")
     meaning = {0: "passed", 1: "TESTS FAILED", 5: "NO TESTS MATCHED"}

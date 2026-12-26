@@ -33,12 +33,18 @@ $env:VEX_SLOWMO = "1"; .venv\Scripts\python -m pytest   # full speed
 ```
 
 ```powershell
+.venv\Scripts\python -m pytest --cases=CM-05,CM-43a   # only these cases; --skip-cases leaves cases out
+```
+
+```powershell
 .venv\Scripts\python -m pytest --base-url=https://codeiq.vex.com/
 ```
 
 ```powershell
 .venv\Scripts\python tools\run_ci.py --sites=v5,iq   # one HTML + JUnit report per site, in reports\
 ```
+
+`run_ci.py` and the Jenkins build page have the same choices: `--cases` and `--skip-cases` (Jenkins: `CASES`, `SKIP_CASES`).
 
 For a test build whose URL doesn't show the product, add `--site=v5|123|go|exp|iq`.
 
