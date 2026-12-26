@@ -40,6 +40,8 @@ pipeline {
                description: 'Firefox is not offered: VEXcode itself refuses to run in Firefox.')
         string(name: 'MARKERS', defaultValue: '',
                description: "Optional pytest -m expression to run a subset, e.g. 'undo_redo or clean_up'. Markers: menu, undo_redo, clean_up, delete_blocks, notes. Empty = everything.")
+        string(name: 'CASES', defaultValue: '', description: 'Optional: only these test case IDs, e.g. CM-05,CM-43a. See TEST_CASES.md.')
+        string(name: 'SKIP_CASES', defaultValue: '', description: 'Optional: leave these test case IDs out.')
     }
 
     options {

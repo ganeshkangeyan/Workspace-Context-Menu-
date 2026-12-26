@@ -7,12 +7,16 @@ product: --base-url picks the site, sites.py holds the little that differs.
 """
 import base64
 import os
+import re
 
 import pytest
 
 from pages import save_mock
 from pages.workspace_page import WorkspacePage
 from sites import SiteConfig, site_for_url
+
+# The live Feedback server. A browser switch, so no test can ever reach it.
+BLOCK_FEEDBACK_SERVER = "--host-resolver-rules=MAP *feedback*.vexcode.cloud ~NOTFOUND"
 
 
 # --- Browser / context ------------------------------------------------------
@@ -23,7 +27,8 @@ def browser_type_launch_args(browser_type_launch_args, pytestconfig):
     # VEX_SLOWMO=1 for unattended runs.
     slow_mo = pytestconfig.getoption("--slowmo") or int(os.environ.get("VEX_SLOWMO", 500))
     headless = os.environ.get("VEX_HEADLESS", "0").lower() in ("1", "true", "yes")
-    return {**browser_type_launch_args, "headless": headless, "slow_mo": slow_mo}
+    return {**browser_type_launch_args, "headless": headless, "slow_mo": slow_mo,
+            "args": [*browser_type_launch_args.get("args", []), BLOCK_FEEDBACK_SERVER]}
 
 
 @pytest.fixture(scope="session")
@@ -44,6 +49,37 @@ def pytest_addoption(parser):
         help="Comma-separated site URLs to run the whole suite against, once per site. "
              "Falls back to VEX_SITES.",
     )
+    parser.addoption(
+        "--cases", action="store", default=None,
+        help="Run only these case IDs, e.g. CM-05,CM-43a (see TEST_CASES.md). Falls back to VEX_CASES.",
+    )
+    parser.addoption(
+        "--skip-cases", action="store", default=None,
+        help="Leave these case IDs out. Falls back to VEX_SKIP_CASES.",
+    )
+
+
+def _list_option(config, name: str) -> list:
+    raw = config.getoption(f"--{name}") or os.environ.get("VEX_" + name.upper().replace("-", "_")) or ""
+    return [x.strip() for x in raw.split(",") if x.strip()]
+
+
+def _case_ids(item) -> set:
+    """The case IDs in the test's name: test_cm13_cm14_ctrl_z_and_ctrl_y -> CM-13, CM-14."""
+    ids = re.match(r"test_((?:[a-z]{2}\d+[a-z]?_)*)", item.function.__name__).group(1)
+    return {f"{i[:2]}-{i[2:]}".upper() for i in ids.split("_") if i}
+
+
+def pytest_collection_modifyitems(config, items):
+    only = {c.upper() for c in _list_option(config, "cases")}
+    skip = {c.upper() for c in _list_option(config, "skip-cases")}
+    ids = {item: _case_ids(item) for item in items}
+    unknown = (only | skip) - set().union(*ids.values()) if items else set()
+    if unknown:
+        raise pytest.UsageError(f"No test has the case ID {', '.join(sorted(unknown))} (see TEST_CASES.md)")
+    keep = [i for i in items if (not only or ids[i] & only) and not ids[i] & skip]
+    config.hook.pytest_deselected(items=[i for i in items if i not in set(keep)])
+    items[:] = keep
 
 
 def _requested_sites(config) -> list:
