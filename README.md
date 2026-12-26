@@ -48,6 +48,13 @@ $env:VEX_SLOWMO = "1"; .venv\Scripts\python -m pytest   # full speed
 
 For a test build whose URL doesn't show the product, add `--site=v5|123|go|exp|iq`.
 
+**A test site that asks for a username and password** (such as `https://test-codeexp.vex.com/`): create `vexcode_test_sites.env` in your user folder (`C:\Users\<you>\`) with the two lines below. Runs from a terminal and from Jenkins on the same account use it. Never put it in Git.
+
+```
+VEX_SITE_USER=
+VEX_SITE_PASSWORD=
+```
+
 ## When a test fails
 
 - **The HTML report** (`--html=...`, or the one `run_ci.py` writes) has a screenshot of the failure.

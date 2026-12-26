@@ -13,6 +13,7 @@ import pytest
 
 from pages import save_mock
 from pages.workspace_page import WorkspacePage
+from sign_in import context_args, open_page
 from sites import SiteConfig, site_for_url
 
 # The live Feedback server. A browser switch, so no test can ever reach it.
@@ -34,6 +35,11 @@ def browser_type_launch_args(browser_type_launch_args, pytestconfig):
 @pytest.fixture(scope="session")
 def browser_context_args(browser_context_args):
     return {**browser_context_args, "viewport": {"width": 1600, "height": 900}}
+
+
+@pytest.fixture
+def context(new_context, base_url):
+    return new_context(**context_args(base_url))     # signs in to protected test sites
 
 
 # --- Options -----------------------------------------------------------------
@@ -109,7 +115,7 @@ def workspace(page, site) -> WorkspacePage:
     over to the next. The Save dialog is replaced by a fake (pages/save_mock.py)
     so a save never opens a real Windows dialog."""
     save_mock.install(page)
-    page.goto("/", timeout=60000)
+    open_page(page, "/")
     ws = WorkspacePage(page, site)
     ws.wait_until_loaded()
     ws.close_startup_whats_new()
